@@ -5,9 +5,11 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
+import { TIME_PATTERN } from '../opening-hours';
 
 export class CreateUnitDto {
   @IsUUID()
@@ -47,4 +49,18 @@ export class CreateUnitDto {
   @IsNumber()
   @Min(0)
   bailValue?: number;
+
+  // "HH:mm", horário de Brasília; fechamento "00:00" = meia-noite.
+  // Sem os dois, a quadra aceita qualquer horário.
+  @IsOptional()
+  @Matches(TIME_PATTERN, {
+    message: 'openTime deve estar no formato HH:mm.',
+  })
+  openTime?: string;
+
+  @IsOptional()
+  @Matches(TIME_PATTERN, {
+    message: 'closeTime deve estar no formato HH:mm.',
+  })
+  closeTime?: string;
 }
