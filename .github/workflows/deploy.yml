@@ -22,8 +22,17 @@ jobs:
           node-version: 20
           cache: yarn
 
+      - run: yarn install --frozen-lockfile
+
+      # Não publica se algum teste falhar (antes de mexer no banco).
+      - name: Testes
+        run: yarn prisma:generate && yarn test --ci
+        env:
+          # generate precisa de uma URL válida, mas não conecta ao banco
+          DATABASE_URL: postgresql://user:pass@localhost:5432/db
+
       - name: Migrations (conexão direta/session do Supabase)
-        run: yarn install --frozen-lockfile && npx prisma migrate deploy
+        run: npx prisma migrate deploy
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL_MIGRATE }}
 
