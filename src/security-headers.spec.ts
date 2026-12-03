@@ -1,12 +1,12 @@
-import { INestApplication } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import helmet from 'helmet';
 import * as request from 'supertest';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { configureApp } from './configure-app';
 
 describe('Cabeçalhos de segurança (helmet)', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -14,8 +14,8 @@ describe('Cabeçalhos de segurança (helmet)', () => {
       providers: [AppService],
     }).compile();
 
-    app = moduleRef.createNestApplication();
-    app.use(helmet());
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
     await app.init();
   });
 

@@ -1,13 +1,14 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import * as request from 'supertest';
+import { configureApp } from '../configure-app';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 
 describe('Limite de tentativas em /auth', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   const authService = {
     login: jest.fn().mockResolvedValue({ accessToken: 'token' }),
     register: jest.fn().mockResolvedValue({ id: 'user-1' }),
@@ -26,10 +27,8 @@ describe('Limite de tentativas em /auth', () => {
       ],
     }).compile();
 
-    app = moduleRef.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
     await app.init();
   });
 
@@ -58,5 +57,20 @@ describe('Limite de tentativas em /auth', () => {
 
     expect(res.status).toBe(429);
     expect(authService.login).toHaveBeenCalledTimes(5);
+  });
+
+  it('conta as tentativas por IP real do cliente (atrás do proxy da AWS)', async () => {
+    const login = (ip: string) =>
+      request(app.getHttpServer())
+        .post('/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send(credentials);
+
+    for (let i = 0; i < 5; i++) {
+      await login('203.0.113.10');
+    }
+
+    expect((await login('203.0.113.10')).status).toBe(429);
+    expect((await login('203.0.113.20')).status).not.toBe(429);
   });
 });

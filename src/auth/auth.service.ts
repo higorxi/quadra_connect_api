@@ -148,7 +148,9 @@ export class AuthService {
       return UserRole.CUSTOMER;
     }
 
-    return UserRole.ADMIN;
+    throw new BadRequestException(
+      'O cadastro público aceita apenas clientes e locadores.',
+    );
   }
 
   private mapRoleToProfileType(role: UserRole): ProfileType {
