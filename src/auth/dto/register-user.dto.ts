@@ -3,7 +3,7 @@ import { CreateCompanyDto } from '../../companies/dto/create-company.dto';
 import { CreateCustomerDto } from '../../customers/dto/create-customer.dto';
 import {
   IsEmail,
-  IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   MinLength,
@@ -19,7 +19,8 @@ export class RegisterUserDto {
   @MinLength(6)
   password!: string;
 
-  @IsEnum(ProfileType)
+  // Cadastro público só cria cliente ou locador; administrador nunca.
+  @IsIn([ProfileType.CUSTOMER, ProfileType.COMPANY])
   profileType!: ProfileType;
 
   @IsOptional()
