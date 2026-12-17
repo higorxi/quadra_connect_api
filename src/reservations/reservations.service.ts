@@ -17,6 +17,38 @@ import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
 import { ReservationSummary } from './interfaces/reservation-summary.interface';
 
+// Transições de status permitidas. REJECTED, CANCELLED e COMPLETED são finais:
+// uma reserva encerrada não volta a ocupar o horário (RN02), porque o horário
+// pode já ter sido reservado por outro cliente.
+const allowedTransitions: Record<ReservationStatus, ReservationStatus[]> = {
+  [ReservationStatus.PENDING]: [
+    ReservationStatus.CONFIRMED,
+    ReservationStatus.REJECTED,
+    ReservationStatus.CANCELLED,
+  ],
+  [ReservationStatus.CONFIRMED]: [
+    ReservationStatus.COMPLETED,
+    ReservationStatus.CANCELLED,
+  ],
+  [ReservationStatus.REJECTED]: [],
+  [ReservationStatus.CANCELLED]: [],
+  [ReservationStatus.COMPLETED]: [],
+};
+
+// Falha de serialização do PostgreSQL (SQLSTATE 40001): outra transação
+// concorrente venceu. O Prisma a entrega como P2034 durante as consultas, ou como
+// erro do driver (cause.originalCode = '40001') quando ela ocorre no COMMIT.
+function isSerializationFailure(error: unknown): boolean {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2034'
+  ) {
+    return true;
+  }
+  const cause = (error as { cause?: { originalCode?: string } } | null)?.cause;
+  return cause?.originalCode === '40001';
+}
+
 const reservationRelations = {
   unit: { select: { companyId: true, name: true } },
   customer: { select: { name: true } },
@@ -58,12 +90,18 @@ export class ReservationsService {
       );
     }
 
-    const computedTotalPrice = this.computeTotalPrice(
+    if (startTime.getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'Não é possível reservar um horário que já passou.',
+      );
+    }
+
+    // Preço sempre calculado no servidor a partir do valor por hora da quadra.
+    const totalPrice = this.computeTotalPrice(
       startTime,
       endTime,
       unit.pricePerHour,
     );
-    const totalPrice = createReservationDto.totalPrice ?? computedTotalPrice;
     const conflictMessage =
       'Já existe uma reserva para essa unidade no período informado.';
 
@@ -98,7 +136,7 @@ export class ReservationsService {
                 ? ReservationStatus.PENDING
                 : ReservationStatus.CONFIRMED,
               totalPrice,
-              bailPaid: createReservationDto.bailPaid ?? false,
+              bailPaid: false,
               isSplit: createReservationDto.isSplit ?? false,
             },
             include: reservationRelations,
@@ -109,11 +147,7 @@ export class ReservationsService {
 
       return this.toSummary(reservation);
     } catch (error) {
-      // P2034: a transação concorrente venceu (conflito de escrita/serialização)
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2034'
-      ) {
+      if (isSerializationFailure(error)) {
         throw new BadRequestException(conflictMessage);
       }
       throw error;
@@ -222,6 +256,11 @@ export class ReservationsService {
           'Customer só pode cancelar a própria reserva.',
         );
       }
+      if (updateReservationDto.bailPaid !== undefined) {
+        throw new ForbiddenException(
+          'Somente o locador pode registrar o pagamento da caução.',
+        );
+      }
     } else {
       const company = await this.companiesService.findCompanyByUserId(
         authenticatedUser.sub,
@@ -229,6 +268,17 @@ export class ReservationsService {
       if (reservation.unit.companyId !== company.id) {
         throw new ForbiddenException('Você não pode alterar essa reserva.');
       }
+    }
+
+    if (
+      updateReservationDto.status &&
+      !allowedTransitions[reservation.status].includes(
+        updateReservationDto.status,
+      )
+    ) {
+      throw new BadRequestException(
+        `Não é possível mudar a reserva de ${reservation.status} para ${updateReservationDto.status}.`,
+      );
     }
 
     const updatedReservation = await this.prismaService.reservation.update({

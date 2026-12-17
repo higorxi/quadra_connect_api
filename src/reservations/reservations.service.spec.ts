@@ -109,8 +109,8 @@ describe('ReservationsService', () => {
   describe('create', () => {
     const dto = {
       unitId: UNIT_ID,
-      startTime: '2026-12-01T18:00:00.000Z',
-      endTime: '2026-12-01T19:30:00.000Z',
+      startTime: '2030-12-01T18:00:00.000Z',
+      endTime: '2030-12-01T19:30:00.000Z',
     };
 
     it('cria reserva confirmada e calcula o preço pelo tempo (1,5h x R$100)', async () => {
@@ -195,6 +195,26 @@ describe('ReservationsService', () => {
       );
     });
 
+    it('trata falha de serialização no COMMIT (40001 do driver) como conflito', async () => {
+      prisma.$transaction.mockRejectedValue(
+        Object.assign(new Error('TransactionWriteConflict'), {
+          cause: { originalCode: '40001', kind: 'TransactionWriteConflict' },
+        }),
+      );
+
+      await expect(service.create(customerUser, dto)).rejects.toThrow(
+        'Já existe uma reserva',
+      );
+    });
+
+    it('não mascara outros erros do banco como conflito', async () => {
+      prisma.$transaction.mockRejectedValue(new Error('conexão perdida'));
+
+      await expect(service.create(customerUser, dto)).rejects.toThrow(
+        'conexão perdida',
+      );
+    });
+
     it('rejeita quando a unidade não existe', async () => {
       prisma.unit.findUnique.mockResolvedValue(null);
 
@@ -211,6 +231,29 @@ describe('ReservationsService', () => {
         }),
       ).rejects.toThrow(BadRequestException);
       expect(prisma.reservation.create).not.toHaveBeenCalled();
+    });
+
+    it('rejeita reserva em horário que já passou', async () => {
+      await expect(
+        service.create(customerUser, {
+          ...dto,
+          startTime: '2020-01-01T18:00:00.000Z',
+          endTime: '2020-01-01T19:00:00.000Z',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.reservation.create).not.toHaveBeenCalled();
+    });
+
+    it('grava a caução sempre como não paga na criação', async () => {
+      prisma.reservation.create.mockImplementation(({ data }) =>
+        Promise.resolve(buildReservationRow(data)),
+      );
+
+      await service.create(customerUser, dto);
+
+      expect(prisma.reservation.create.mock.calls[0][0].data.bailPaid).toBe(
+        false,
+      );
     });
 
     it('rejeita datas inválidas', async () => {
@@ -263,8 +306,13 @@ describe('ReservationsService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('permite ao locador da unidade confirmar a reserva', async () => {
-      prisma.reservation.findUnique.mockResolvedValue(existing());
+    it('permite ao locador da unidade confirmar a reserva pendente', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(
+        buildReservationRow({
+          status: ReservationStatus.PENDING,
+          unit: { ...unit, companyId: 'company-1' },
+        }),
+      );
       prisma.reservation.update.mockResolvedValue(buildReservationRow());
 
       await service.update(companyUser, 'reservation-1', {
@@ -287,6 +335,74 @@ describe('ReservationsService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('impede o cliente de marcar a caução como paga', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(existing());
+
+      await expect(
+        service.update(customerUser, 'reservation-1', { bailPaid: true }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.reservation.update).not.toHaveBeenCalled();
+    });
+
+    it('permite ao locador registrar o pagamento da caução', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(existing());
+      prisma.reservation.update.mockResolvedValue(
+        buildReservationRow({ bailPaid: true }),
+      );
+
+      await service.update(companyUser, 'reservation-1', { bailPaid: true });
+
+      expect(prisma.reservation.update.mock.calls[0][0].data.bailPaid).toBe(
+        true,
+      );
+    });
+
+    it('impede o locador de reativar uma reserva cancelada (evita horário duplicado)', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(
+        buildReservationRow({
+          status: ReservationStatus.CANCELLED,
+          unit: { ...unit, companyId: 'company-1' },
+        }),
+      );
+
+      await expect(
+        service.update(companyUser, 'reservation-1', {
+          status: ReservationStatus.CONFIRMED,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.reservation.update).not.toHaveBeenCalled();
+    });
+
+    it('permite ao locador concluir uma reserva confirmada', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(existing());
+      prisma.reservation.update.mockResolvedValue(
+        buildReservationRow({ status: ReservationStatus.COMPLETED }),
+      );
+
+      await service.update(companyUser, 'reservation-1', {
+        status: ReservationStatus.COMPLETED,
+      });
+
+      expect(prisma.reservation.update.mock.calls[0][0].data.status).toBe(
+        ReservationStatus.COMPLETED,
+      );
+    });
+
+    it('impede o cliente de cancelar uma reserva já concluída', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(
+        buildReservationRow({
+          status: ReservationStatus.COMPLETED,
+          unit: { ...unit, companyId: 'company-1' },
+        }),
+      );
+
+      await expect(
+        service.update(customerUser, 'reservation-1', {
+          status: ReservationStatus.CANCELLED,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
     it('retorna 404 quando a reserva não existe', async () => {
       prisma.reservation.findUnique.mockResolvedValue(null);
 
@@ -295,6 +411,33 @@ describe('ReservationsService', () => {
           status: ReservationStatus.CANCELLED,
         }),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('listagens', () => {
+    beforeEach(() => {
+      Object.assign(prisma.reservation, {
+        findMany: jest.fn().mockResolvedValue([buildReservationRow()]),
+      });
+    });
+
+    it('lista apenas as reservas do cliente autenticado', async () => {
+      const result = await service.findMine(customerUser);
+
+      expect(
+        (prisma.reservation as unknown as { findMany: jest.Mock }).findMany.mock
+          .calls[0][0].where,
+      ).toEqual({ customerId: CUSTOMER_ID });
+      expect(result).toHaveLength(1);
+    });
+
+    it('lista apenas as reservas das quadras do locador', async () => {
+      await service.findForCompany(companyUser);
+
+      expect(
+        (prisma.reservation as unknown as { findMany: jest.Mock }).findMany.mock
+          .calls[0][0].where,
+      ).toEqual({ unit: { companyId: 'company-1' } });
     });
   });
 

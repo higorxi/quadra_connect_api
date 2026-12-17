@@ -1,11 +1,4 @@
-import {
-  IsBoolean,
-  IsDateString,
-  IsNumber,
-  IsOptional,
-  IsUUID,
-  Min,
-} from 'class-validator';
+import { IsBoolean, IsDateString, IsOptional, IsUUID } from 'class-validator';
 
 export class CreateReservationDto {
   @IsUUID()
@@ -21,12 +14,6 @@ export class CreateReservationDto {
   @IsBoolean()
   isSplit?: boolean;
 
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  totalPrice?: number;
-
-  @IsOptional()
-  @IsBoolean()
-  bailPaid?: boolean;
+  // Preço e caução não vêm do cliente: o preço é calculado no servidor
+  // e a caução só é marcada como paga pelo locador.
 }
