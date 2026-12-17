@@ -85,8 +85,8 @@ describe('AuthService', () => {
       expect(created.role).toBe(UserRole.CUSTOMER);
       expect(created.password).not.toBe(customerDto.password);
       expect(await compare(customerDto.password, created.password)).toBe(true);
-      expect(customersService.createCustomer).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 'user-1', cpf: '12345678909' }),
+      expect(created.customer.create).toEqual(
+        expect.objectContaining({ cpf: '12345678909' }),
       );
     });
 
@@ -104,7 +104,9 @@ describe('AuthService', () => {
       expect(usersService.createAuthUser.mock.calls[0][0].role).toBe(
         UserRole.LOCATOR,
       );
-      expect(companiesService.createCompany).toHaveBeenCalled();
+      expect(
+        usersService.createAuthUser.mock.calls[0][0].company.create,
+      ).toEqual(expect.objectContaining({ name: expect.any(String) }));
       expect(result.user.profileType).toBe(ProfileType.COMPANY);
       expect(result.user.companyId).toBe('company-1');
     });
@@ -124,6 +126,16 @@ describe('AuthService', () => {
         BadRequestException,
       );
       expect(usersService.createAuthUser).not.toHaveBeenCalled();
+    });
+
+    it('recusa CPF já cadastrado sem deixar usuário sem perfil', async () => {
+      usersService.createAuthUser.mockRejectedValue({ code: 'P2002' });
+
+      await expect(service.register(customerDto)).rejects.toThrow(
+        'E-mail ou CPF já cadastrado.',
+      );
+      // Um único create grava usuário e cliente juntos: se falha, nada fica gravado.
+      expect(usersService.createAuthUser).toHaveBeenCalledTimes(1);
     });
 
     it('recusa cliente sem os dados pessoais', async () => {

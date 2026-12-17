@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/client/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import {
@@ -108,10 +109,14 @@ export class UsersService {
     return user ? this.toWithRelations(user) : null;
   }
 
+  // Usuário e perfil (cliente ou empresa) num único create: o Prisma grava os
+  // dois na mesma transação, então um CPF/CNPJ repetido não deixa usuário órfão.
   async createAuthUser(data: {
     email: string;
     password: string;
     role: UserRole;
+    customer?: { create: Prisma.CustomerCreateWithoutUserInput };
+    company?: { create: Prisma.CompanyCreateWithoutUserInput };
   }): Promise<UserWithRelations> {
     const user = await this.createUser({
       data,
