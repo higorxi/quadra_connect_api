@@ -8,6 +8,7 @@ import { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interfa
 import { ProfileType } from '../common/enums/profile-type.enum';
 import { CompaniesService } from '../companies/companies.service';
 import { CustomersService } from '../customers/customers.service';
+import { ReservationStatus } from '../../generated/prisma/client/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { CompanyReviewSummary } from './interfaces/company-review-summary.interface';
@@ -43,6 +44,13 @@ export class ReviewsService {
     if (reservation.customerId !== customer.id) {
       throw new ForbiddenException(
         'Você só pode avaliar reservas realizadas por você.',
+      );
+    }
+
+    // Só se avalia o que aconteceu: reserva pendente, futura ou cancelada não.
+    if (reservation.status !== ReservationStatus.COMPLETED) {
+      throw new BadRequestException(
+        'Só é possível avaliar reservas concluídas.',
       );
     }
 

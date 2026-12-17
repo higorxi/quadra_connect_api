@@ -1,3 +1,4 @@
+import { IsCnpj, SoDigitos } from '../../common/validators/documento';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateCompanyDto {
@@ -5,8 +6,9 @@ export class CreateCompanyDto {
   @IsNotEmpty()
   name!: string;
 
+  @SoDigitos()
   @IsString()
-  @IsNotEmpty()
+  @IsCnpj()
   cnpj!: string;
 
   @IsOptional()

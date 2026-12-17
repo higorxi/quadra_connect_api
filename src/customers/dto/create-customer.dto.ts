@@ -1,3 +1,4 @@
+import { IsCpf, SoDigitos } from '../../common/validators/documento';
 import { IsOptional, IsString, MinLength } from 'class-validator';
 
 export class CreateCustomerDto {
@@ -5,8 +6,9 @@ export class CreateCustomerDto {
   @MinLength(2)
   name!: string;
 
+  @SoDigitos()
   @IsString()
-  @MinLength(11)
+  @IsCpf()
   cpf!: string;
 
   @IsOptional()

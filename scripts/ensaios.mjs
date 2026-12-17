@@ -12,8 +12,8 @@
 // ROUNDS (5), CONCURRENCY (20), LOGINS (200).
 //
 // O script manda um X-Forwarded-For diferente por requisição nos ensaios 1 e 2
-// para medir a API sem o limitador por IP interferir. Isso só funciona com a
-// API local: em produção o proxy da AWS acrescenta o IP real e o limite vale.
+// para medir a API sem o limitador por IP interferir. Em produção a API também
+// aceita esse cabeçalho (limitação conhecida: o IP vem do X-Forwarded-For).
 
 const API_URL = process.env.API_URL ?? 'http://localhost:3000';
 const { EMAIL, PASSWORD } = process.env;

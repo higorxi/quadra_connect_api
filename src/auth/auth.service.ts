@@ -14,16 +14,12 @@ import { AuthResponseDto } from './dto/auth-response.dto';
 import { AuthenticatedUser } from './interfaces/authenticated-user.interface';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 import { UsersService } from '../users/users.service';
-import { CompaniesService } from '../companies/companies.service';
-import { CustomersService } from '../customers/customers.service';
 import { UserWithIncludes } from '../users/interfaces/user-summary.interface';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly usersService: UsersService,
-    private readonly companiesService: CompaniesService,
-    private readonly customersService: CustomersService,
     private readonly jwtService: JwtService,
   ) {}
 
@@ -38,39 +34,48 @@ export class AuthService {
 
     const passwordHash = await hash(registerDto.password, 10);
     const role = this.mapProfileTypeToRole(registerDto.profileType);
-    const createdUser = await this.usersService.createAuthUser({
-      email: registerDto.email,
-      password: passwordHash,
-      role,
-    });
+    const { company, customer } = registerDto;
 
-    if (registerDto.profileType === ProfileType.COMPANY) {
-      const company = registerDto.company;
-
-      if (!company) {
-        throw new BadRequestException('Dados da company são obrigatórios.');
-      }
-
-      await this.companiesService.createCompany({
-        userId: createdUser.id,
-        name: company.name,
-        cnpj: company.cnpj,
-        phone: company.phone,
-        description: company.description,
+    let createdUser: { id: string };
+    try {
+      createdUser = await this.usersService.createAuthUser({
+        email: registerDto.email,
+        password: passwordHash,
+        role,
+        ...(registerDto.profileType === ProfileType.COMPANY && company
+          ? {
+              company: {
+                create: {
+                  name: company.name,
+                  cnpj: company.cnpj,
+                  phone: company.phone,
+                  description: company.description,
+                },
+              },
+            }
+          : {}),
+        ...(registerDto.profileType !== ProfileType.COMPANY && customer
+          ? {
+              customer: {
+                create: {
+                  name: customer.name,
+                  cpf: customer.cpf,
+                  phone: customer.phone,
+                },
+              },
+            }
+          : {}),
       });
-    } else {
-      const customer = registerDto.customer;
-
-      if (!customer) {
-        throw new BadRequestException('Dados do customer são obrigatórios.');
+    } catch (error) {
+      // P2002: violação de campo único (e-mail, CPF ou CNPJ já cadastrado).
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new BadRequestException(
+          registerDto.profileType === ProfileType.COMPANY
+            ? 'E-mail ou CNPJ já cadastrado.'
+            : 'E-mail ou CPF já cadastrado.',
+        );
       }
-
-      await this.customersService.createCustomer({
-        userId: createdUser.id,
-        name: customer.name,
-        cpf: customer.cpf,
-        phone: customer.phone,
-      });
+      throw error;
     }
 
     const created = await this.usersService.findByIdWithRelations(

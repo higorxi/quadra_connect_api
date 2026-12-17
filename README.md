@@ -6,7 +6,7 @@ API em NestJS + TypeScript (Prisma + PostgreSQL) do Quadra Connect, plataforma d
 
 - Node.js 20+
 - Yarn
-- Um banco PostgreSQL acessível
+- Um banco PostgreSQL acessível. Em produção usamos o Supabase **apenas como hospedagem do PostgreSQL**: as aplicações não acessam o Supabase diretamente, só pela API.
 
 ## Configuração
 
@@ -55,3 +55,11 @@ As regras centrais de reserva (conflito de horários, criação e cancelamento) 
 - `src/` módulos NestJS (auth, users, customers, companies, units, reservations, reviews, transactions, statistics, communities, reports)
 - `prisma/` schema e migrations
 - `test/` testes e2e
+
+## Dados de demonstração
+
+`prisma/seed-anapolis.cjs` apaga os dados do app e recria um conjunto fictício de Anápolis-GO (3 locadores, 8 quadras, 12 clientes, reservas, avaliações e transações). Sem `--commit` ele roda numa transação e desfaz tudo no fim (ensaio).
+
+```bash
+DATABASE_URL=... SEED_PASSWORD=... node prisma/seed-anapolis.cjs --commit
+```
