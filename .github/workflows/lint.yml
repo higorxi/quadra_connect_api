@@ -24,17 +24,18 @@ jobs:
       - name: Instalar dependências
         run: yarn install --frozen-lockfile
 
+      # O ESLint com type-check precisa dos tipos do Prisma Client gerado.
+      # prisma generate precisa de uma URL válida, mas não conecta ao banco.
+      - name: Gerar Prisma Client
+        run: yarn prisma:generate
+        env:
+          DATABASE_URL: postgresql://user:pass@localhost:5432/db
+
       - name: Rodar Prettier
         run: yarn format --check
 
       - name: Rodar ESLint
         run: yarn lint
-
-      # prisma generate precisa de uma URL válida, mas não conecta ao banco
-      - name: Gerar Prisma Client
-        run: yarn prisma:generate
-        env:
-          DATABASE_URL: postgresql://user:pass@localhost:5432/db
 
       - name: Rodar testes (Jest)
         run: yarn test --ci
