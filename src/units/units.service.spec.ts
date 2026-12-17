@@ -105,3 +105,106 @@ describe('UnitsService - findAvailability', () => {
     ).rejects.toThrow(BadRequestException);
   });
 });
+
+describe('UnitsService - horário de funcionamento', () => {
+  let service: UnitsService;
+  let prisma: {
+    unit: { create: jest.Mock; findUnique: jest.Mock; update: jest.Mock };
+    category: { findUnique: jest.Mock };
+  };
+  const user = { sub: 'user-1' } as never;
+  const row = {
+    id: UNIT_ID,
+    companyId: 'company-1',
+    categoryId: 'cat-1',
+    name: 'Quadra',
+    description: null,
+    address: 'Rua 1',
+    city: 'Anápolis',
+    state: 'GO',
+    pricePerHour: { toString: () => '100' },
+    requiresConfirmation: false,
+    bailValue: null,
+    openTime: '08:00',
+    closeTime: '22:00',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const dto = {
+    categoryId: 'cat-1',
+    name: 'Quadra',
+    address: 'Rua 1',
+    city: 'Anápolis',
+    state: 'go',
+    pricePerHour: 100,
+  };
+
+  beforeEach(async () => {
+    prisma = {
+      unit: {
+        create: jest.fn().mockResolvedValue(row),
+        findUnique: jest.fn().mockResolvedValue(row),
+        update: jest.fn().mockResolvedValue(row),
+      },
+      category: { findUnique: jest.fn().mockResolvedValue({ id: 'cat-1' }) },
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        UnitsService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: CompaniesService,
+          useValue: {
+            findCompanyByUserId: jest
+              .fn()
+              .mockResolvedValue({ id: 'company-1' }),
+          },
+        },
+      ],
+    }).compile();
+    service = module.get(UnitsService);
+  });
+
+  it('grava abertura e fechamento e devolve no resumo', async () => {
+    const result = await service.create(user, {
+      ...dto,
+      openTime: '08:00',
+      closeTime: '22:00',
+    });
+
+    expect(prisma.unit.create.mock.calls[0][0].data).toMatchObject({
+      openTime: '08:00',
+      closeTime: '22:00',
+    });
+    expect(result).toMatchObject({ openTime: '08:00', closeTime: '22:00' });
+  });
+
+  it('recusa só um dos horários', async () => {
+    await expect(
+      service.create(user, { ...dto, openTime: '08:00' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.unit.create).not.toHaveBeenCalled();
+  });
+
+  it('recusa fechamento antes ou igual à abertura', async () => {
+    await expect(
+      service.create(user, { ...dto, openTime: '22:00', closeTime: '08:00' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('aceita fechamento 00:00 (meia-noite)', async () => {
+    await service.create(user, {
+      ...dto,
+      openTime: '18:00',
+      closeTime: '00:00',
+    });
+    expect(prisma.unit.create).toHaveBeenCalled();
+  });
+
+  it('no update valida contra o horário já salvo', async () => {
+    await expect(
+      service.update(user, UNIT_ID, { closeTime: '07:00' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.unit.update).not.toHaveBeenCalled();
+  });
+});

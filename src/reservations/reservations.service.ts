@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
 import { ReservationSummary } from './interfaces/reservation-summary.interface';
+import { isWithinOpeningHours } from '../units/opening-hours';
 
 // Transições de status permitidas. REJECTED, CANCELLED e COMPLETED são finais:
 // uma reserva encerrada não volta a ocupar o horário (RN02), porque o horário
@@ -93,6 +94,12 @@ export class ReservationsService {
     if (startTime.getTime() <= Date.now()) {
       throw new BadRequestException(
         'Não é possível reservar um horário que já passou.',
+      );
+    }
+
+    if (!isWithinOpeningHours(unit, startTime, endTime)) {
+      throw new BadRequestException(
+        `A quadra funciona das ${unit.openTime} às ${unit.closeTime}.`,
       );
     }
 

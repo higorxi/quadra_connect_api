@@ -244,6 +244,20 @@ describe('ReservationsService', () => {
       expect(prisma.reservation.create).not.toHaveBeenCalled();
     });
 
+    it('rejeita reserva fora do horário de funcionamento da quadra', async () => {
+      // dto: 18:00Z = 15:00 em Brasília; quadra abre às 16:00
+      prisma.unit.findUnique.mockResolvedValue({
+        ...unit,
+        openTime: '16:00',
+        closeTime: '23:00',
+      });
+
+      await expect(service.create(customerUser, dto)).rejects.toThrow(
+        'A quadra funciona das 16:00 às 23:00.',
+      );
+      expect(prisma.reservation.create).not.toHaveBeenCalled();
+    });
+
     it('grava a caução sempre como não paga na criação', async () => {
       prisma.reservation.create.mockImplementation(({ data }) =>
         Promise.resolve(buildReservationRow(data)),

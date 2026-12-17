@@ -221,6 +221,8 @@ async function main() {
         pricePerHour: u.pricePerHour,
         requiresConfirmation: u.requiresConfirmation,
         bailValue: u.bailValue,
+        openTime: '07:00',
+        closeTime: '23:00',
       },
       create: {
         id: unitId,
@@ -234,6 +236,8 @@ async function main() {
         pricePerHour: u.pricePerHour,
         requiresConfirmation: u.requiresConfirmation,
         bailValue: u.bailValue,
+        openTime: '07:00',
+        closeTime: '23:00',
       },
     });
     units[u.n] = { id: unitId, price: u.pricePerHour, bail: u.bailValue };

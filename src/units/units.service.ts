@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateUnitDto } from './dto/create-unit.dto';
 import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { UpdateUnitDto } from './dto/update-unit.dto';
+import { closeMinutes, toMinutes } from './opening-hours';
 import { UnitAvailability } from './interfaces/unit-availability.interface';
 import { UnitSummary } from './interfaces/unit-summary.interface';
 
@@ -32,6 +33,10 @@ export class UnitsService {
       authenticatedUser.sub,
     );
     await this.ensureCategoryExists(createUnitDto.categoryId);
+    this.ensureValidOpeningHours(
+      createUnitDto.openTime,
+      createUnitDto.closeTime,
+    );
 
     const unit = await this.prismaService.unit.create({
       data: {
@@ -45,6 +50,8 @@ export class UnitsService {
         pricePerHour: createUnitDto.pricePerHour,
         requiresConfirmation: createUnitDto.requiresConfirmation ?? false,
         bailValue: createUnitDto.bailValue,
+        openTime: createUnitDto.openTime,
+        closeTime: createUnitDto.closeTime,
       },
     });
 
@@ -157,6 +164,10 @@ export class UnitsService {
     if (updateUnitDto.categoryId) {
       await this.ensureCategoryExists(updateUnitDto.categoryId);
     }
+    this.ensureValidOpeningHours(
+      updateUnitDto.openTime ?? unit.openTime,
+      updateUnitDto.closeTime ?? unit.closeTime,
+    );
 
     const updatedUnit = await this.prismaService.unit.update({
       where: { id },
@@ -170,6 +181,8 @@ export class UnitsService {
         pricePerHour: updateUnitDto.pricePerHour,
         requiresConfirmation: updateUnitDto.requiresConfirmation,
         bailValue: updateUnitDto.bailValue,
+        openTime: updateUnitDto.openTime,
+        closeTime: updateUnitDto.closeTime,
       },
     });
 
@@ -225,6 +238,25 @@ export class UnitsService {
     }
   }
 
+  private ensureValidOpeningHours(
+    openTime?: string | null,
+    closeTime?: string | null,
+  ): void {
+    if (!openTime && !closeTime) {
+      return;
+    }
+    if (!openTime || !closeTime) {
+      throw new BadRequestException(
+        'Informe o horário de abertura e o de fechamento.',
+      );
+    }
+    if (closeMinutes(closeTime) <= toMinutes(openTime)) {
+      throw new BadRequestException(
+        'O horário de fechamento deve ser depois do de abertura.',
+      );
+    }
+  }
+
   private toSummary(unit: {
     id: string;
     companyId: string;
@@ -237,6 +269,8 @@ export class UnitsService {
     pricePerHour: Prisma.Decimal;
     requiresConfirmation: boolean;
     bailValue: Prisma.Decimal | null;
+    openTime: string | null;
+    closeTime: string | null;
     createdAt: Date;
     updatedAt: Date;
   }): UnitSummary {
@@ -252,6 +286,8 @@ export class UnitsService {
       pricePerHour: unit.pricePerHour.toString(),
       requiresConfirmation: unit.requiresConfirmation,
       bailValue: unit.bailValue?.toString() ?? null,
+      openTime: unit.openTime,
+      closeTime: unit.closeTime,
       createdAt: unit.createdAt,
       updatedAt: unit.updatedAt,
     };

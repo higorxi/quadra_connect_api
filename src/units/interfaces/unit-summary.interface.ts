@@ -10,6 +10,8 @@ export interface UnitSummary {
   pricePerHour: string;
   requiresConfirmation: boolean;
   bailValue: string | null;
+  openTime: string | null;
+  closeTime: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
