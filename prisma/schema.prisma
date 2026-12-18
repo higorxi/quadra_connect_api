@@ -278,3 +278,14 @@ model Report {
   @@index([companyId, createdAt])
   @@map("reports")
 }
+
+// Contadores do @nestjs/throttler (ver src/prisma/prisma-throttler.storage.ts)
+model ThrottlerHit {
+  key          String    @id
+  hits         Int
+  expiresAt    DateTime  @map("expires_at")
+  blockedUntil DateTime? @map("blocked_until")
+
+  @@index([expiresAt])
+  @@map("throttler_hits")
+}
